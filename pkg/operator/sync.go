@@ -935,7 +935,19 @@ func (optr *Operator) syncRenderConfig(_ *renderConfig, _ *configv1.ClusterOpera
 		tlsGroups = append(tlsGroups, strconv.FormatInt(int64(id), 10))
 	}
 
-	optr.renderConfig = getRenderConfig(optr.namespace, string(kubeAPIServerServingCABytes), spec, &imgs.RenderConfigImages, infra, pointerConfigData, apiServer, fmt.Sprintf("%d", optr.logLevel), tlsGroups)
+	// Drain rate limits for the MCC drain controller's kube client. Zero
+	// values leave the client-go defaults (QPS 5, burst 10) in place and the
+	// flags are not rendered into the MCC deployment.
+	// TODO: source these from the MachineConfiguration CR once
+	// spec.nodeDrainRateLimit is available in openshift/api:
+	//   if mcop.Spec.NodeDrainRateLimit != nil {
+	//       drainKubeAPIQPS = float32(mcop.Spec.NodeDrainRateLimit.QPS)
+	//       drainKubeAPIBurst = int(mcop.Spec.NodeDrainRateLimit.Burst)
+	//   }
+	var drainKubeAPIQPS float32
+	var drainKubeAPIBurst int
+
+	optr.renderConfig = getRenderConfig(optr.namespace, string(kubeAPIServerServingCABytes), spec, &imgs.RenderConfigImages, infra, pointerConfigData, apiServer, fmt.Sprintf("%d", optr.logLevel), tlsGroups, drainKubeAPIQPS, drainKubeAPIBurst)
 
 	return nil
 }
@@ -2449,7 +2461,7 @@ func setGVK(obj runtime.Object, scheme *runtime.Scheme) error {
 	return nil
 }
 
-func getRenderConfig(tnamespace, kubeAPIServerServingCA string, ccSpec *mcfgv1.ControllerConfigSpec, imgs *ctrlcommon.RenderConfigImages, infra *configv1.Infrastructure, pointerConfigData []byte, apiServer *configv1.APIServer, logLevel string, tlsGroups []string) *renderConfig {
+func getRenderConfig(tnamespace, kubeAPIServerServingCA string, ccSpec *mcfgv1.ControllerConfigSpec, imgs *ctrlcommon.RenderConfigImages, infra *configv1.Infrastructure, pointerConfigData []byte, apiServer *configv1.APIServer, logLevel string, tlsGroups []string, drainKubeAPIQPS float32, drainKubeAPIBurst int) *renderConfig {
 	tlsMinVersion, tlsCipherSuites := ctrlcommon.GetSecurityProfileCiphersFromAPIServer(apiServer)
 	return &renderConfig{
 		TargetNamespace:        tnamespace,
@@ -2465,6 +2477,8 @@ func getRenderConfig(tnamespace, kubeAPIServerServingCA string, ccSpec *mcfgv1.C
 		TLSCipherSuites:        tlsCipherSuites,
 		TLSGroups:              tlsGroups,
 		LogLevel:               logLevel,
+		DrainKubeAPIQPS:        drainKubeAPIQPS,
+		DrainKubeAPIBurst:      drainKubeAPIBurst,
 	}
 }
 

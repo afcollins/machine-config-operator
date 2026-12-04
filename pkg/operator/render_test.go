@@ -248,6 +248,30 @@ func TestRenderAsset(t *testing.T) {
 				"image: mco-operator-image",
 				"--payload-version=4.8.0-rc.0",
 			},
+			// Drain rate limit flags must not be rendered when unset so the
+			// MCC falls back to the client-go defaults.
+			NotFindExpected: []string{
+				"--drain-kube-api-qps",
+				"--drain-kube-api-burst",
+			},
+		},
+		{
+			// Drain rate limit args are rendered into the MCC deployment
+			Path: "manifests/machineconfigcontroller/deployment.yaml",
+			RenderConfig: &renderConfig{
+				TargetNamespace:   "testing-namespace",
+				ReleaseVersion:    "4.8.0-rc.0",
+				DrainKubeAPIQPS:   20,
+				DrainKubeAPIBurst: 40,
+				Images: &ctrlcommon.RenderConfigImages{
+					MachineConfigOperator: "mco-operator-image",
+				},
+			},
+			FindExpected: []string{
+				"image: mco-operator-image",
+				"--drain-kube-api-qps=20",
+				"--drain-kube-api-burst=40",
+			},
 		},
 		{
 			// Render same template as previous test

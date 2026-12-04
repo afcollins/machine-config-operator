@@ -42,6 +42,28 @@ func (cb *Builder) KubeClientOrDie(name string) kubernetes.Interface {
 	return kubernetes.NewForConfigOrDie(rest.AddUserAgent(cb.config, name))
 }
 
+// KubeClientWithRateLimitsOrDie returns a kubernetes client with client-side
+// rate limiting (QPS/burst) applied. It is intended for callers that need to
+// tune the request rate of a dedicated client independently of the client-go
+// defaults (QPS 5, burst 10). Zero values keep those defaults.
+func (cb *Builder) KubeClientWithRateLimitsOrDie(name string, qps float32, burst int) kubernetes.Interface {
+	return kubernetes.NewForConfigOrDie(rateLimitedConfig(cb.config, name, qps, burst))
+}
+
+// rateLimitedConfig returns a copy of base with the given user agent appended
+// and the given QPS/burst limits applied. QPS or burst values of zero are left
+// unset so client-go applies its own defaults. The base config is not modified.
+func rateLimitedConfig(base *rest.Config, name string, qps float32, burst int) *rest.Config {
+	config := rest.CopyConfig(base)
+	if qps > 0 {
+		config.QPS = qps
+	}
+	if burst > 0 {
+		config.Burst = burst
+	}
+	return rest.AddUserAgent(config, name)
+}
+
 // KubeClient is used in onceFrom mode where we can or cannot have a cluster ready
 // based on the configuration provided
 func (cb *Builder) KubeClient(name string) (kubernetes.Interface, error) {

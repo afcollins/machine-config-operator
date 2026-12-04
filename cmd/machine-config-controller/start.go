@@ -48,6 +48,8 @@ var (
 		tlsMinVersion            string
 		tlsCurvePreferences      []int32
 		streamsCache             string
+		drainKubeAPIQPS          float32
+		drainKubeAPIBurst        int
 	}
 )
 
@@ -60,6 +62,10 @@ func init() {
 	startCmd.PersistentFlags().StringVar(&startOpts.tlsMinVersion, "tls-min-version", "VersionTLS12", "Minimum TLS version supported for the metrics server")
 	startCmd.PersistentFlags().Int32SliceVar(&startOpts.tlsCurvePreferences, "tls-curve-preferences", nil, "TLS curve preferences as numeric curve IDs for the metrics server")
 	startCmd.PersistentFlags().StringVar(&startOpts.streamsCache, "streams-cache", "/var/cache/mcc", "Directory to use as cache for streams discovery")
+	// A QPS or burst of zero leaves the client-go defaults (5 and 10 respectively)
+	// in place, which matches the behavior of previous releases.
+	startCmd.PersistentFlags().Float32Var(&startOpts.drainKubeAPIQPS, "drain-kube-api-qps", 0, "QPS limit for the Kubernetes client used by the drain controller when evicting pods (0 uses the client-go default)")
+	startCmd.PersistentFlags().IntVar(&startOpts.drainKubeAPIBurst, "drain-kube-api-burst", 0, "Burst limit for the Kubernetes client used by the drain controller when evicting pods (0 uses the client-go default)")
 }
 
 func runStartCmd(_ *cobra.Command, _ []string) {
@@ -158,7 +164,11 @@ func runStartCmd(_ *cobra.Command, _ []string) {
 			drain.DefaultConfig(),
 			ctrlctx.KubeInformerFactory.Core().V1().Nodes(),
 			ctrlctx.InformerFactory.Machineconfiguration().V1().MachineConfigPools(),
-			ctrlctx.ClientBuilder.KubeClientOrDie("node-update-controller"),
+			// The drain controller gets a dedicated kube client so that its
+			// request rate can be tuned without affecting the other MCC
+			// controllers. The kubectl drain helper paces pod evictions purely
+			// through this client's rate limiter.
+			ctrlctx.ClientBuilder.KubeClientWithRateLimitsOrDie("node-update-controller", startOpts.drainKubeAPIQPS, startOpts.drainKubeAPIBurst),
 			ctrlctx.ClientBuilder.MachineConfigClientOrDie("node-update-controller"),
 			ctrlctx.FeatureGatesHandler,
 		)

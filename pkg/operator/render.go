@@ -53,6 +53,13 @@ type renderConfig struct {
 	TLSCipherSuites        []string
 	TLSGroups              []string
 	LogLevel               string
+	// DrainKubeAPIQPS and DrainKubeAPIBurst tune the client-side rate limit
+	// (client-go QPS/burst) of the machine-config-controller drain controller,
+	// which bounds how fast pod evictions are issued during a node drain.
+	// Zero values leave the client-go defaults (5 and 10) in place and the
+	// corresponding flags are not rendered into the MCC deployment.
+	DrainKubeAPIQPS   float32
+	DrainKubeAPIBurst int
 	// BGPVIPPeersFileJSON is the bootstrap node's frr-peers.json content: the
 	// BGP VIP peers with their passwordSecret references resolved. Bootstrap
 	// only; it is never rendered into the ControllerConfig.

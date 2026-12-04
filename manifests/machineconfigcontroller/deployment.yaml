@@ -30,6 +30,12 @@ spec:
         - "--tls-curve-preferences={{join .TLSGroups ","}}"
         {{- end }}
         - "--streams-cache=/var/cache/mcc"
+        {{- if .DrainKubeAPIQPS }}
+        - "--drain-kube-api-qps={{.DrainKubeAPIQPS}}"
+        {{- end }}
+        {{- if .DrainKubeAPIBurst }}
+        - "--drain-kube-api-burst={{.DrainKubeAPIBurst}}"
+        {{- end }}
         resources:
           requests:
             cpu: 20m
